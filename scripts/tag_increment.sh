@@ -85,9 +85,7 @@ git tag -a "$NEW_TAG" -m "Release $NEW_TAG"
 # Push tag using GitHub token
 echo "Pushing $NEW_TAG to $REMOTE..."
 
-git push \
-    "https://x-access-token:${PAT_TOKEN}@github.com/CHERUKURIPRAVEEN/aws-ec2-module.git" \
-    "$NEW_TAG"
+git push "$REMOTE" "refs/tags/$NEW_TAG"
 
 echo "========================================"
 echo "Successfully released $NEW_TAG"
