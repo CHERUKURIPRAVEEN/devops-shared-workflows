@@ -1,0 +1,74 @@
+name: Terraform Module Validation
+
+on:
+  workflow_call:
+    inputs:
+      terraform_version:
+        description: Terraform version
+        required: false
+        type: string
+        default: "1.12.2"
+
+      working_directory:
+        description: Terraform working directory
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: ${{ inputs.terraform_version }}
+  TF_WORKING_DIR: ${{ inputs.working_directory }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  terraform_validate:
+    name: Terraform Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform
+        uses: CHERUKURIPRAVEEN/devops-shared-workflows/.github/actions/terraform@v1.0.0
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Initialize
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate -no-color
+
+      - name: Setup TFLint
+        uses: CHERUKURIPRAVEEN/devops-shared-workflows/.github/actions/tflint@v1.0.0
+
+      - name: Initialize TFLint
+        run: tflint --init
+
+      - name: Run TFLint
+        run: tflint --recursive
+
+      - name: Install Checkov Dependencies
+        uses: CHERUKURIPRAVEEN/devops-shared-workflows/.github/actions/checkov@v1.0.0
+
+      - name: Checkov Scan
+        run: |
+          checkov -d . \
+            --framework terraform \
+            --skip-path aws/dist \
+            --skip-path .terraform \
+            --compact
