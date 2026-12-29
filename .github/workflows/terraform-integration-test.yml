@@ -1,0 +1,129 @@
+name: Terraform Module Integration Test
+
+on:
+  workflow_call:
+    inputs:
+      terraform_version:
+        required: false
+        type: string
+        default: "1.12.2"
+
+      working_directory:
+        required: false
+        type: string
+        default: "."
+
+      tfvars_file:
+        description: Terraform integration testing variable file
+        required: false
+        type: string
+        default: "variables/dev_ci.tfvars"
+
+      aws_region:
+        required: false
+        type: string
+        default: "us-east-1"
+
+      aws_account_id:
+        required: true
+        type: string
+
+      allow_test_branch:
+        required: false
+        type: boolean
+        default: false
+
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: true
+
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: ${{ inputs.terraform_version }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TFVARS_FILE: ${{ inputs.tfvars_file }}
+
+jobs:
+  terraform_integration_test:
+    name: Terraform Integration Test
+
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' ||
+      (inputs.allow_test_branch &&
+      github.ref == 'refs/heads/feature/test-shared-ci'))
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    concurrency:
+      group: terraform-integration-${{ github.repository }}
+      cancel-in-progress: false
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform
+        uses: CHERUKURIPRAVEEN/devops-shared-workflows/.github/actions/terraform@v1.0.0
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
+          allowed-account-ids: ${{ inputs.aws_account_id }}
+
+      - name: Verify AWS Identity
+        env:
+          EXPECTED_ACCOUNT: ${{ inputs.aws_account_id }}
+        run: |
+          set -euo pipefail
+
+          ACTUAL_ACCOUNT=$(aws sts get-caller-identity \
+            --query Account --output text)
+
+          if [[ ! "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] ||
+             [[ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]]; then
+            echo "ERROR: AWS account mismatch"
+            exit 1
+          fi
+
+          echo "AWS account verification successful"
+
+      - name: Terraform Initialize
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -var-file="$TFVARS_FILE" \
+            -out="$RUNNER_TEMP/tfplan"
+
+      - name: Terraform Apply
+        id: terraform_apply
+        run: |
+          terraform apply \
+            -input=false \
+            "$RUNNER_TEMP/tfplan"
+
+      - name: Terraform Destroy
+        if: ${{ always() && (steps.terraform_apply.outcome == 'success' || steps.terraform_apply.outcome == 'failure' || steps.terraform_apply.outcome == 'cancelled') }}
+        run: |
+          terraform destroy \
+            -var-file="$TFVARS_FILE" \
+            -auto-approve
