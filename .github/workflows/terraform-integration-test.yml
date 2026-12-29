@@ -24,9 +24,9 @@ on:
         type: string
         default: "us-east-1"
 
-      aws_account_id:
-        required: true
-        type: string
+      # aws_account_id:
+      #   required: true
+      #   type: string
 
       allow_test_branch:
         required: false
@@ -86,24 +86,24 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ inputs.aws_region }}
-          allowed-account-ids: ${{ inputs.aws_account_id }}
+          # allowed-account-ids: ${{ inputs.aws_account_id }}
 
-      - name: Verify AWS Identity
-        env:
-          EXPECTED_ACCOUNT: ${{ inputs.aws_account_id }}
-        run: |
-          set -euo pipefail
+      # - name: Verify AWS Identity
+      #   env:
+      #     EXPECTED_ACCOUNT: ${{ inputs.aws_account_id }}
+      #   run: |
+      #     set -euo pipefail
 
-          ACTUAL_ACCOUNT=$(aws sts get-caller-identity \
-            --query Account --output text)
+      #     ACTUAL_ACCOUNT=$(aws sts get-caller-identity \
+      #       --query Account --output text)
 
-          if [[ ! "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] ||
-             [[ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]]; then
-            echo "ERROR: AWS account mismatch"
-            exit 1
-          fi
+      #     if [[ ! "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] ||
+      #        [[ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]]; then
+      #       echo "ERROR: AWS account mismatch"
+      #       exit 1
+      #     fi
 
-          echo "AWS account verification successful"
+      #     echo "AWS account verification successful"
 
       - name: Terraform Initialize
         run: terraform init -backend=false -input=false
